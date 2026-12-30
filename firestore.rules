@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{room}/{col}/{id} {
+      function player() { return request.auth != null && room in ['live', 'test'] && col in ['groups', 'scores', 'rsvp']; }
+      allow read: if player();
+      allow create, update: if player() && id.size() < 30 && request.resource.data.keys().size() < 20;
+      allow delete: if player() && room == 'test';   // only the test room can be reset
+    }
+  }
+}
