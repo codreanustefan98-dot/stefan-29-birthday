@@ -134,3 +134,5 @@ img{max-width:100%}
 .fall.got{animation-play-state:paused;opacity:0;scale:1.5;transition:.4s}
 .party{width:100%;border-radius:12px;margin:0 0 14px;display:block}
 @media(prefers-reduced-motion:reduce){.fall,.stk.big{animation:none}}
+.onward{margin-top:8px;font-size:19px;min-height:54px}
+.rules{padding-left:26px}.rules li{margin-bottom:12px}

@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=5";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=5";
+import { store, connect } from "./store.js?v=6";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=6";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=5", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=6", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -96,7 +96,7 @@ function openAlbum() {
   show(b => {
     const all = grp("final").solved, c = all ? ALL : caught();
     b.append(topbar(), h("h2", {}, "Your album"), h("p", {}, all ? "The final lock is open, so here's every photo." : c.length ? `You've caught ${c.length} of ${ALL.length}. The rest appear when the final lock opens.` : "Nothing yet. Photos fall when a puzzle is solved, and now and then on the main screen. Tap one to catch it."),
-      h("div", { className: "album" }, c.map(id => h("button", { "aria-label": "Open the photo", onclick: () => zoom(view(id)) }, view(id)))));
+      h("div", { className: "album" }, c.map(id => h("button", { "aria-label": "Open the photo", onclick: () => zoom(view(id)) }, view(id)))), onward(back, "Back to the game"));
   }, "album");
 }
 
@@ -139,6 +139,7 @@ function show(build, key) {
 function close() { cleanup?.(); cleanup = null; open = null; panel.hidden = true; panel.replaceChildren(); document.body.classList.remove("lock"); drawHub(); }
 const back = () => { if (open) close(); };   // the phone's own Back button arrives as popstate
 addEventListener("popstate", () => { if (open) close(); });
+const onward = (go = back, t = "Continue") => h("button", { className: "btn sun wide onward", onclick: go }, t);
 const topbar = (right) => h("div", { className: "top" }, h("button", { onclick: back }, "← Back"), right);
 
 function hintBox(key, hints) {
@@ -169,7 +170,7 @@ function openPuzzle(g, p, replay) {
         !sent && h("button", { className: "btn sun", onclick: () => { sendClue(g, s); setTimeout(() => openPuzzle(g, p), 60); } }, `Send ${s.label} to ${C.names[s.to]}`))));
     }
     const next = PIDS[PIDS.indexOf(p) + 1];
-    b.append(h("div", { className: "row" }, next && h("button", { className: "btn", onclick: () => openPuzzle(g, next) }, "Next puzzle"),
+    b.append(h("div", { className: "row" }, onward(next ? () => openPuzzle(g, next) : back),
       !mine && h("button", { className: "btn ghost", onclick: () => openPuzzle(g, p, true) }, "Play it anyway (+50)")));
   }, "done-" + g + p);
 
@@ -197,7 +198,7 @@ function openDead() {
     let n = 0; const D = C.dead, line = h("p", { className: "msg ok" }, D.lines[0]);
     const nugs = Array.from({ length: 9 }, (_, i) => h("b", { style: `left:${10 + (i % 5) * 17}%;top:${44 + (i / 5 | 0) * 14}px` }, "🍗"));
     const drop = d => nugs.forEach((e, i) => { e.style.transform = d ? `translate(${(i * 37 % 60) - 30}px,${105 + i * 13 % 40}px) rotate(${i * 67}deg)` : ""; });
-    const box = h("button", { className: "nug", "aria-label": "A box of nuggets", onclick: () => { if (n >= 3) return; n++; line.textContent = D.lines[n]; drop(n % 2); shots.append(...D.pics[n].map(id => h("button", { "aria-label": "Open the photo", onclick: () => zoom(img(id)) }, img(id, "A photo from that night")))); if (n === 3) b.append(h("p", {}, D.end)); } }, nugs), shots = h("div", { className: "pics" });
+    const box = h("button", { className: "nug", "aria-label": "A box of nuggets", onclick: () => { if (n >= 3) return; n++; line.textContent = D.lines[n]; drop(n % 2); shots.append(...D.pics[n].map(id => h("button", { "aria-label": "Open the photo", onclick: () => zoom(img(id)) }, img(id, "A photo from that night")))); if (n === 3) b.append(h("p", {}, D.end), onward()); } }, nugs), shots = h("div", { className: "pics" });
     b.append(topbar(), h("h2", {}, D.t), h("p", {}, "Tap the box."), box, line, shots);
   }, "dead");
 }
@@ -226,7 +227,7 @@ function finish() {
 function openWish() {
   show(b => {
     const W = C.candles, inp = h("input", { type: "text", autocomplete: "off", "aria-label": "The word" }), msg = h("div", { className: "msg bad", role: "status" });
-    const list = () => b.replaceChildren(topbar(), h("h2", {}, W.t), h("p", {}, W.intro), h("ul", { className: "steps" }, W.items.map(i => h("li", { className: "item" }, h("div", {}, h("b", {}, i[0]), h("span", {}, i[1]))))));
+    const list = () => b.replaceChildren(topbar(), h("h2", {}, W.t), h("p", {}, W.intro), h("ul", { className: "steps" }, W.items.map(i => h("li", { className: "item" }, h("div", {}, h("b", {}, i[0]), h("span", {}, i[1]))))), onward());
     if (load(me + "wish", 0)) return list();
     b.append(topbar(), h("h2", {}, W.ask), h("p", {}, "One of them isn't blinking like the others."), inp, h("p"), h("button", { className: "btn wide", onclick: () => { if (norm(inp.value) === W.word) { save(me + "wish", 1); confetti(); list(); } else msg.textContent = W.no; } }, "Blow them out"), msg);
   }, "wish");
@@ -238,10 +239,10 @@ function openBoard() {
     b.append(topbar(), h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), h("table", {}, h("tr", {}, h("th", {}, "Group"), h("th", {}, "Solved"), h("th", {}, "Points per player")),
       Object.keys(C.names).sort((a, c) => avg(c) - avg(a)).map(g => h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, PIDS.filter(p => solved(g, p)).length + " of 4"), h("td", {}, fmt(avg(g)))))),
       h("h3", {}, "Inside " + C.names[g0]), h("table", {}, S.filter(s => s.group === g0).sort((a, c) => total(c) - total(a)).map((s, i) => h("tr", {}, h("td", {}, h("span", { className: "by" }, face(s.name, "sm"), `${i + 1}. ${first(s.name)}${s.name === me ? " (you)" : ""}`)), h("td", {}, fmt(total(s)))))),
-      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, playing it later gets 50, and sending a clue gets 40. Each photo you catch is 1. Hints cost 15 and wrong answers cost 5."));
+      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, playing it later gets 50, and sending a clue gets 40. Each photo you catch is 1. Hints cost 15 and wrong answers cost 5."), onward(back, "Back to the game"));
   }, "board");
 }
-function openRules() { show(b => { b.append(topbar(), h("h2", {}, "How this works"), h("ol", {}, C.rules.map(r => h("li", { style: "margin-bottom:10px" }, r)))); }, "rules"); }
+function openRules() { show(b => { b.append(h("h2", { style: "margin-top:14px" }, "How this works"), h("ol", { className: "rules" }, C.rules.map(r => h("li", {}, r))), onward()); }, "rules"); }
 
 /* ---------- main screen ---------- */
 const cake = `<svg viewBox="0 0 210 170" aria-hidden="true"><ellipse cx="105" cy="160" rx="100" ry="9" fill="#13285f"/><rect x="22" y="100" width="166" height="56" rx="10" fill="#ff5f4a"/><path d="M22 112q0-14 14-14h138q14 0 14 14v8q-10 12-21 0-10 12-21 0-10 12-21 0-10 12-20 0-10 12-21 0-10 12-21 0-10 12-20 0-10 12-21 0z" fill="#fff"/><rect x="50" y="64" width="110" height="38" rx="8" fill="#ffd12e"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${59 + i * 21}" y="38" width="8" height="28" rx="2" fill="${i % 2 ? "#5aa9ff" : "#fff"}"/><path class="flame" data-i="${i}" d="M${63 + i * 21} 15q8 11 0 20q-8-9 0-20z" fill="#ffb21c"/>`).join("")}</svg>`;
@@ -267,7 +268,7 @@ function drawHub() {
   if (!me) hub.dataset.g = "", kids.push(login());
   else {
     const g = hub.dataset.g = person(me)[2], allDone = Object.keys(C.names).every(groupDone), fin = grp("final").solved;
-    kids.push(h("div", { className: "who" }, h("b", {}, `Hi, ${first(me)}`), h("span", { className: "pill" }, `${C.names[g]} · ${total(my())} points`)));
+    kids.push(h("div", { className: "who" }, h("b", {}, `Hi, ${first(me).split(" ")[0]}`), h("span", { className: "pill" }, `${C.names[g]} · ${total(my())} points`)));
     if (fin) kids.push(invite());
     kids.push(h("ol", { className: "steps" }, PIDS.map((p, i) => {
       const z = puzzle(g, p), d = solved(g, p), can = !i || solved(g, PIDS[i - 1]), unsent = d && z.send && !gotClue(z.send.to);
