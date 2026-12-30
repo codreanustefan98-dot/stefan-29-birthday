@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=4";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=4";
+import { store, connect } from "./store.js?v=5";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=5";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,12 +10,19 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=4", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=5", KEY)));
 }
 export const C = await unlock().catch(e => {
-  console.warn(e); const m = document.createElement("p"); m.className = "card";
-  m.textContent = "This link is missing its last part. Open the full link from the WhatsApp group.";
-  document.querySelector("#hub").append(m); throw e;
+  console.warn(e);
+  const el = (t, p, ...k) => { const x = Object.assign(document.createElement(t), p); x.append(...k); return x; };
+  const net = /pack\.bin|fetch/i.test(e.message), inp = el("input", { type: "text", placeholder: "Paste the full link here", autocomplete: "off" });
+  inp.setAttribute("aria-label", "Paste the full link here");
+  const msg = el("p", { className: "msg bad" });
+  const go = () => { const v = inp.value.trim(), k = (v.match(/[#&?]k=([\w-]+)/) || v.match(/^([\w-]{22})$/) || [])[1]; if (!k) { msg.textContent = "That doesn't have the last part either. It should end with #k= and some letters."; return; } location.hash = "k=" + k; location.reload(); };
+  document.querySelector("#hub").append(el("div", { className: "card" }, el("h2", {}, net ? "The page didn't load properly" : "This link is missing its last part"),
+    el("p", {}, net ? "Check your connection and try again." : "Some apps cut the end off. Copy the whole link from the message and paste it here."),
+    ...(net ? [] : [inp, el("p", {})]), el("button", { className: "btn sun wide", onclick: net ? () => location.reload() : go }, net ? "Try again" : "Open the game"), msg));
+  throw e;
 });
 const urls = {};
 const pic = id => urls[id] ||= open1("p/" + C.pics[id][0], KEY).then(b => URL.createObjectURL(new Blob([b], { type: "image/webp" }))).catch(e => { delete urls[id]; throw e; });
