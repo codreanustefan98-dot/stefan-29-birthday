@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=6";
+import { photo, img } from "./app.js?v=7";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
@@ -143,7 +143,7 @@ export const PUZZLES = {
   },
 
   riddle({ h, area, z, norm, say, wrong, solve }) {
-    area.append(h("div", { className: "verse" }, z.lines.map(l => h("div", {}, h("b", {}, l[0]), l.slice(1)))), h("h3", {}, z.q),
+    area.append(h("div", { className: "verse" }, z.lines.map(l => h("div", {}, l))), h("h3", {}, z.q),
       ...field(h, "Your answer", v => { v = norm(v); if (z.a.includes(v)) { say("That's the one.", true); solve(); } else if (z.near[v]) say(z.near[v]); else wrong(nope()); }, "Answer"));
   },
 
