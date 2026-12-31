@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=11";
+import { photo, img } from "./app.js?v=12";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
@@ -15,7 +15,7 @@ const nope = () => nice[Math.random() * 3 | 0];
 
 let mapsP; const maps = key => mapsP ||= new Promise((yes, no) => {
   window.__maps = yes; window.gm_authFailure = () => no(new Error("key"));
-  const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${key}&callback=__maps&loading=async`; s.onerror = no; document.head.append(s); setTimeout(() => no(new Error("slow")), 12000);
+  const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${key}&callback=__maps&loading=async&language=en`; s.onerror = no; document.head.append(s); setTimeout(() => no(new Error("slow")), 12000);
 });
 
 export const PUZZLES = {

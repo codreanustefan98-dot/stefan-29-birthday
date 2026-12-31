@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=11";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=11";
+import { store, connect } from "./store.js?v=12";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=12";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=11", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=12", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -248,7 +248,7 @@ function finish() {
 function openWish() {
   show(b => {
     const W = C.candles, inp = h("input", { type: "text", autocomplete: "off", "aria-label": "The word" }), msg = h("div", { className: "msg bad", role: "status" });
-    const list = () => b.replaceChildren(topbar(), h("h2", {}, W.t), h("p", {}, W.intro), h("ul", { className: "steps" }, W.items.map(i => h("li", { className: "item" }, h("div", {}, h("b", {}, i[0]), h("span", {}, i[1]))))), onward());
+    const list = () => b.replaceChildren(topbar(), h("h2", {}, W.t), h("p", {}, W.intro), h("ul", { className: "steps" }, W.items.map(i => h("li", { className: "item" }, h("div", {}, h("b", {}, i[0]), h("span", {}, i[1]), i[2] && h("p", { style: "margin:10px 0 0" }, albumLink()))))), onward());
     if (load(me + "wish", 0)) return list();
     b.append(topbar(), h("h2", {}, W.ask), h("p", {}, "One of them isn't blinking like the others."), inp, h("p"), h("button", { className: "btn wide", onclick: () => { if (norm(inp.value) === W.word) { save(me + "wish", 1); confetti(); list(); } else msg.textContent = W.no; } }, "Blow them out"), msg);
   }, "wish");
@@ -286,7 +286,7 @@ let mi = 0; (function tick() {
 setInterval(() => { if (!still.matches) document.querySelectorAll('.flame:not([data-i="2"])').forEach(f => { f.style.transform = `scale(${.9 + Math.random() * .15},${.85 + Math.random() * .25})`; }); }, 240);
 
 function drawHub() {
-  const kids = [h("h1", {}, "IT'S MY BIRTHDAY!", h("span", {}, "LA MULȚI ANI!")), scene()];
+  const kids = [h("h1", {}, "IT'S MY BIRTHDAY!"), scene()];
   if (!me) hub.dataset.g = "", kids.push(login());
   else {
     const g = hub.dataset.g = person(me)[2], allDone = Object.keys(C.names).every(groupDone), fin = grp("final").solved;
@@ -318,10 +318,12 @@ function login() {
     } }, "That's me"));
   return card;
 }
+const albumLink = () => h("a", { className: "btn", target: "_blank", rel: "noopener", href: C.album }, "Add photos to the album");
 function invite() {
   const I = C.invite, r = store.state.rsvp[me]?.ans, set = ans => { store.merge("rsvp", me, { name: me, ans, at: Date.now() }).catch(lost); if (ans === "yes") confetti(); toast(ans === "yes" ? "See you there!" : "We'll miss you."); };
   return h("div", { className: "card inv" }, flip(I.flip, "party"), h("h2", {}, I.t), h("p", {}, I.line), h("div", { className: "big" }, I.date), h("p", {}, I.time, h("br"), I.place),
     h("div", { className: "row", style: "justify-content:center" }, h("button", { className: "btn " + (r === "no" ? "ghost" : "sun"), onclick: () => set("yes") }, r === "yes" ? "✓ I'm in!" : "I'm in!"), h("button", { className: "btn ghost", onclick: () => set("no") }, r === "no" ? "✓ Can't make it" : "Can't make it")),
+    h("p", { style: "margin:16px 0 0" }, "Got photos of us from the past year? ", h("br"), h("span", { style: "display:inline-block;margin-top:10px" }, albumLink())),
     r && h("p", { style: "margin:14px 0 0" }, I.nudge));
 }
 
