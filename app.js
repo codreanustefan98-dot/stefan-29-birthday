@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=9";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=9";
+import { store, connect } from "./store.js?v=10";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=10";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=9", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=10", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);

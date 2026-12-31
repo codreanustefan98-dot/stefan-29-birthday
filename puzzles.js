@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=9";
+import { photo, img } from "./app.js?v=10";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
@@ -70,9 +70,9 @@ export const PUZZLES = {
       const M = "January February March April May June July August September October November December".split(" "), now = new Date();
       const y = h("select", { "aria-label": "Year" }, Array.from({ length: now.getFullYear() - 2007 }, (_, i) => h("option", { value: now.getFullYear() - i }, now.getFullYear() - i)));
       area.append(h("h3", {}, "Time machine"), h("div", { className: "row", style: "flex-wrap:nowrap;margin-bottom:16px" }, y, h("button", { className: "btn sun", onclick: () => {
-        const Y = +y.value, old = past.filter(q => q.y === Y).sort((a, b) => Math.abs(a.m - z.time.m) - Math.abs(b.m - z.time.m))[0], tried = mem.y ||= [];
+        const Y = +y.value, old = past.filter(q => q.y === Y).sort((a, b) => Math.abs(a.m - z.time.m) - Math.abs(b.m - z.time.m))[0], tried = mem.y ||= [], spot = z.time.geo || z.geo;
         if (Y === z.time.y) { go(z.time.geo || (old && { ...z.geo, pano: old.pano })); return say(`Welcome to ${M[z.time.m - 1]} ${Y}. Look around.`, true); }
-        go(old ? { ...z.geo, pano: old.pano } : z.geo);
+        go(old ? { ...spot, pano: old.pano } : z.geo);
         const t = Y === now.getFullYear() ? "That's now. No banner." : old ? `This is ${M[old.m - 1]} ${Y}. Wrong year.` : `Nobody took pictures here in ${Y}. Back to today.`;
         if (got || Y === now.getFullYear() || tried.includes(Y)) say(t); else { tried.push(Y); save(mem); wrong(t + " −5 points."); }
       } }, "Go")));
@@ -84,7 +84,7 @@ export const PUZZLES = {
       view = new StreetViewPanorama(el, { zoom: 0, addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false });
       view.addListener("status_changed", () => { if (view.getStatus() !== "OK" && view.getPano()) view.setPosition({ lat: z.geo.lat, lng: z.geo.lng }); });   // if Google retires that exact picture
       go(z.geo);
-      if (z.time) new google.maps.StreetViewService().getPanorama({ location: { lat: z.geo.lat, lng: z.geo.lng }, radius: 50 }).then(({ data }) => {
+      if (z.time) new google.maps.StreetViewService().getPanorama({ location: { lat: (z.time.geo || z.geo).lat, lng: (z.time.geo || z.geo).lng }, radius: 50 }).then(({ data }) => {
         past = (data.time || []).map(t => ({ pano: t.pano, d: Object.values(t).find(v => v instanceof Date) })).filter(t => t.d).map(t => ({ pano: t.pano, y: t.d.getFullYear(), m: t.d.getMonth() + 1 }));
       }).catch(() => {});
     }).catch(() => el.replaceChildren(h("p", {}, "Street View didn't load. Refresh the page to try again.")));
