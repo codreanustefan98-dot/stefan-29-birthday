@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=7";
+import { photo, img } from "./app.js?v=8";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
@@ -59,7 +59,8 @@ export const PUZZLES = {
     area.append(out, h("label", { htmlFor: "kw" }, "Keyword"), key, ask);
   },
 
-  geo({ h, area, z, say, wrong, norm, solve, got, mapsKey }) {
+  geo({ h, area, z, say, wrong, norm, solve, got, mapsKey, mem, save }) {
+    let past = [];   // older pictures of the same spot, when Google lists them
     const el = h("div", { className: "pano" }, h("p", {}, "Loading the street...")); let view;
     if (z.verse) area.append(h("div", { className: "verse" }, z.verse.map(l => h("div", {}, l))));
     if (z.ticket) area.append(h("p", { className: "note" }, z.ticket));
@@ -67,18 +68,25 @@ export const PUZZLES = {
     const go = g => { if (!view || !g) return; if (g.pano) view.setPano(g.pano); else view.setPosition({ lat: g.lat, lng: g.lng }); view.setPov({ heading: g.heading || 0, pitch: g.pitch || 0 }); };
     if (z.time) {
       const M = "January February March April May June July August September October November December".split(" "), now = new Date();
-      const m = h("select", { "aria-label": "Month" }, M.map((t, i) => h("option", { value: i + 1, selected: i === now.getMonth() }, t))), y = h("select", { "aria-label": "Year" }, Array.from({ length: now.getFullYear() - 2007 }, (_, i) => h("option", { value: now.getFullYear() - i }, now.getFullYear() - i)));
-      area.append(h("h3", {}, "Time machine"), h("div", { className: "row", style: "flex-wrap:nowrap;margin-bottom:16px" }, m, y, h("button", { className: "btn sun", onclick: () => {
-        if (+m.value === z.time.m && +y.value === z.time.y) { go(z.time.geo); say(`Welcome to ${M[z.time.m - 1]} ${z.time.y}. Look around.`, true); }
-        else { go(z.geo); say(`No banner in ${M[m.value - 1]} ${y.value}. Back to today.`); }
+      const y = h("select", { "aria-label": "Year" }, Array.from({ length: now.getFullYear() - 2007 }, (_, i) => h("option", { value: now.getFullYear() - i }, now.getFullYear() - i)));
+      area.append(h("h3", {}, "Time machine"), h("div", { className: "row", style: "flex-wrap:nowrap;margin-bottom:16px" }, y, h("button", { className: "btn sun", onclick: () => {
+        const Y = +y.value, old = past.filter(q => q.y === Y).sort((a, b) => Math.abs(a.m - z.time.m) - Math.abs(b.m - z.time.m))[0], tried = mem.y ||= [];
+        if (Y === z.time.y) { go(z.time.geo || (old && { ...z.geo, pano: old.pano })); return say(`Welcome to ${M[z.time.m - 1]} ${Y}. Look around.`, true); }
+        go(old ? { ...z.geo, pano: old.pano } : z.geo);
+        const t = Y === now.getFullYear() ? "That's now. No banner." : old ? `This is ${M[old.m - 1]} ${Y}. Wrong year.` : `Nobody took pictures here in ${Y}. Back to today.`;
+        if (got || Y === now.getFullYear() || tried.includes(Y)) say(t); else { tried.push(Y); save(mem); wrong(t + " −5 points."); }
       } }, "Go")));
     }
     if (z.ph) area.append(h("p", { className: "note" }, z.ph));
-    if (got) area.append(...field(h, z.field || "The word you found", v => z.a.includes(norm(v)) ? (say("Found it.", true), solve()) : wrong(nope()), z.btn || "That's the word"));
+    area.append(...field(h, z.field || "The word you found", v => z.a.includes(norm(v)) ? (say("Found it.", true), solve()) : wrong(nope()), z.btn || "That's the word"));
     maps(mapsKey).then(() => google.maps.importLibrary("streetView")).then(({ StreetViewPanorama }) => {
       el.replaceChildren();
       view = new StreetViewPanorama(el, { zoom: 0, addressControl: false, showRoadLabels: false, linksControl: true, clickToGo: true, fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false });
+      view.addListener("status_changed", () => { if (view.getStatus() !== "OK" && view.getPano()) view.setPosition({ lat: z.geo.lat, lng: z.geo.lng }); });   // if Google retires that exact picture
       go(z.geo);
+      if (z.time) new google.maps.StreetViewService().getPanorama({ location: { lat: z.geo.lat, lng: z.geo.lng }, radius: 50 }).then(({ data }) => {
+        past = (data.time || []).map(t => ({ pano: t.pano, d: Object.values(t).find(v => v instanceof Date) })).filter(t => t.d).map(t => ({ pano: t.pano, y: t.d.getFullYear(), m: t.d.getMonth() + 1 }));
+      }).catch(() => {});
     }).catch(() => el.replaceChildren(h("p", {}, "Street View didn't load. Refresh the page to try again.")));
   },
 
@@ -103,17 +111,16 @@ export const PUZZLES = {
   },
 
   suitcase({ h, area, z, got, norm, say, wrong, solve, mem, save }) {
-    if (!got) return void area.append(h("p", {}, "The suitcase isn't going to open itself."));
-    mem.t ||= [];
+    mem.t ||= []; const max = got ? 5 : 6;   // the ice cube gives the first row
     const mark = w => { const r = Array(5).fill("n"), left = {}; [...z.word].forEach((c, i) => { if (w[i] === c) r[i] = "g"; else left[c] = (left[c] || 0) + 1; }); [...w].forEach((c, i) => { if (r[i] !== "g" && left[c]) { r[i] = "y"; left[c]--; } }); return r; };
     const ice = h("div", { className: "ice" }), lower = h("div"); area.append(ice, lower);
     const draw = () => {
-      const all = [z.first, ...mem.t], won = mem.t.includes(z.word), best = Math.max(...all.map(w => mark(w).filter(x => x === "g").length));
+      const all = [...(got ? [z.first] : []), ...mem.t], won = mem.t.includes(z.word), best = Math.max(0, ...all.map(w => mark(w).filter(x => x === "g").length));
       ice.style.setProperty("--ice", won ? 0 : .9 - best * .15);
       ice.replaceChildren(...Array.from({ length: won ? all.length : 6 }, (_, r) => h("div", { className: "gr" }, Array.from({ length: 5 }, (_, i) => h("i", { className: all[r] ? mark(all[r])[i] : "" }, all[r]?.[i] || "")))));
       if (won) return lock();
       lower.replaceChildren(...field(h, "Five letters", (v, i) => { v = norm(v); if (!/^[A-Z]{5}$/.test(v)) return say("It has to be five letters."); mem.t.push(v); i.value = "";
-        if (v === z.word) say("The ice has melted.", true); else if (mem.t.length >= 5) { mem.t = []; wrong("It froze over again. Start from the first guess."); } else say("A bit more melted.", true);
+        if (v === z.word) say("The ice has melted.", true); else if (mem.t.length >= max) { mem.t = []; wrong("It froze over again. Start from the top."); } else say("A bit more melted.", true);
         save(mem); draw(); }, "Guess", { maxLength: 5 }));
     };
     const lock = () => { const d = [0, 0, 0, 0, 0]; lower.replaceChildren(h("h3", {}, "Now the lock. Five digits."), dials(h, d), h("button", { className: "btn wide", onclick: () => d.join("") === z.code ? (say("Click.", true), solve()) : wrong("It doesn't budge. Which letters had digits in the crossword?") }, "Open the suitcase")); };
@@ -155,9 +162,9 @@ export const PUZZLES = {
       grid.replaceChildren(...mix.map((k, i) => { const e = tiles[i], used = mem.o.includes(k); e.querySelector(".im").disabled = used; e.classList.toggle("used", used); return e; }));
     };
     area.append(row, h("button", { className: "btn wide", style: "margin-bottom:14px", onclick: () => {
-      if (mem.o.length < 10) return say("Put all ten in the row first."); if (!got) return say("It looks right, or wrong. Hard to say without the letters on the back. You need that postcard.");
+      if (mem.o.length < 10) return say("Put all ten in the row first.");
       const s = mem.o.map(k => z.photos[k].l).join(""), r = mem.o.filter((k, i) => k === i).length;
-      if (mem.o.every((k, i) => k === i)) { say("That spells it!", true); solve(); } else wrong(z.a.includes(s) ? "It reads right, but two photos with the same letter are swapped." : `${r} of 10 are in the right place.`);
+      if (mem.o.every((k, i) => k === i)) { say(got ? "That spells it!" : "All ten, from memory!", true); solve(); } else wrong(got && z.a.includes(s) ? "It reads right, but two photos with the same letter are swapped." : `${r} of 10 are in the right place.`);
     } }, "Check the order"), grid);
     if (got) area.append(h("h3", {}, "Already know what it spells?"), ...field(h, "Two words", v => z.a.includes(norm(v)) ? (say("You remembered.", true), solve()) : wrong(nope()), "That's it"));
     draw();

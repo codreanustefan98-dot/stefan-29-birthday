@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=7";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=7";
+import { store, connect } from "./store.js?v=8";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=8";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=7", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=8", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -108,7 +108,25 @@ const grp = g => store.state.groups[g] || {};
 const solved = (g, p) => grp(g).solved?.[p];
 const gotClue = g => grp(g).got;
 const my = () => store.state.scores[me] || {};
-const total = s => Object.values(s.pts || {}).reduce((a, b) => a + b, 0) + 40 * (s.shares || 0) - 15 * Object.values(s.hints || {}).reduce((a, b) => a + b, 0) - 5 * (s.wrong || 0) + (s.caught || 0);
+const total = s => Object.values(s.pts || {}).reduce((a, b) => a + b, 0) - 15 * Object.values(s.hints || {}).reduce((a, b) => a + b, 0) - 5 * (s.wrong || 0) + (s.caught || 0);
+/* Group points, the same for everyone in the group: clues sent, clues received while ahead, and time in the lead. */
+const LEAD = 2 * 36e5, count = g => PIDS.filter(p => solved(g, p)).length;
+const needer = g => PIDS.find(p => puzzle(g, p).needs);
+const useful = g => !gotClue(g) && !solved(g, needer(g));   // a clue is worth nothing once they've solved it
+const ahead = (a, b) => count(a) > count(b);
+function leadTime() {
+  const G = Object.keys(C.names), n = {}, ms = {}; G.forEach(g => { n[g] = ms[g] = 0; });
+  const ev = G.flatMap(g => PIDS.filter(p => solved(g, p)).map(p => [solved(g, p).at, g])).sort((a, b) => a[0] - b[0]);
+  const end = Math.max(grp("final").solved?.at || Date.now(), ...ev.map(e => e[0]));
+  ev.forEach(([at, g], i) => { n[g]++; const top = Math.max(...G.map(k => n[k])), l = G.filter(k => n[k] === top); if (l.length === 1) ms[l[0]] += (ev[i + 1]?.[0] ?? end) - at; });
+  return ms;
+}
+function bonus(g) {
+  const sent = 20 * Object.keys(C.names).filter(k => gotClue(k)?.from === g).length, got = gotClue(g)?.ahead ? 30 : 0;
+  const lead = Math.min(30, 5 * Math.floor(leadTime()[g] / LEAD));
+  return { sent, got, lead, all: sent + got + lead };
+}
+const mine = () => total(my()) + bonus(person(me)[2]).all;
 const score = d => store.merge("scores", me, { name: me, group: person(me)[2], ...d }).catch(lost);
 const lost = e => { console.warn(e); toast("That didn't save. Check your connection."); };
 const puzzle = (g, p) => C.paths[g][PIDS.indexOf(p)];
@@ -121,10 +139,10 @@ function solve(g, p) {
   confetti(); rain(9);
 }
 function sendClue(g, s) {
-  if (gotClue(s.to)) return;
-  store.merge("groups", s.to, { got: { by: me, from: g, at: Date.now() } }).catch(lost);
-  score({ shares: (my().shares || 0) + 1 });
-  toast(`Sent to ${C.names[s.to]}. That's 40 points.`);
+  if (!useful(s.to)) return;
+  const up = ahead(s.to, g);
+  store.merge("groups", s.to, { got: { by: me, from: g, at: Date.now(), ahead: up } }).catch(lost);
+  toast(`Sent. 20 points for everyone in ${C.names[g]}${up ? `, and 30 for ${C.names[s.to]}` : ""}.`);
 }
 
 /* ---------- panel ---------- */
@@ -142,12 +160,13 @@ addEventListener("popstate", () => { if (open) close(); });
 const onward = (go = back, t = "Continue") => h("button", { className: "btn sun wide onward", onclick: go }, t);
 const topbar = (right) => h("div", { className: "top" }, h("button", { onclick: back }, "← Back"), right);
 
-function hintBox(key, hints) {
+function hintBox(key, hints, title) {
   const used = () => my().hints?.[key] || 0;
   const box = h("div");
-  const list = () => box.replaceChildren(...hints.slice(0, used()).map(t => h("div", { className: "note" }, t)));
+  const text = () => h("a", { className: "btn", target: "_blank", rel: "noopener", href: `https://wa.me/${C.mom}?text=` + encodeURIComponent(`Hi Vali's mom, it's ${first(me)}. I'm stuck on “${title}”. 🙏`) }, "Text Vali's mom");
+  const list = () => { box.replaceChildren(...hints.slice(0, used()).map(t => h("div", { className: "note" }, t)), ...(used() >= hints.length ? [h("div", { className: "note" }, h("p", {}, "That's all she'll say on the phone. She does answer texts."), text())] : [])); btn.hidden = used() >= hints.length; };
   const btn = h("button", { onclick: async () => {
-    const n = used(); if (n >= hints.length) return toast("She's hung up. No more hints.");
+    const n = used(); if (n >= hints.length) return list();
     btn.disabled = true;
     for (const t of C.hintcall) { toast(t); await new Promise(r => setTimeout(r, 1300)); }
     await score({ hints: { [key]: n + 1 } }); btn.disabled = false; list(); box.scrollIntoView({ block: "center" });
@@ -165,9 +184,11 @@ function openPuzzle(g, p, replay) {
     if (z.ticket && z.type === "suitcase") b.append(itemCard("ticket", z.ticket));
     if (z.final) b.append(h("p", { className: "note" }, "Your group's final answer: ", h("b", {}, z.final)));
     if (z.send) {
-      const s = z.send, sent = gotClue(s.to);
-      b.append(itemCard(s.icon, h("div", {}, h("p", { style: "margin-bottom:8px" }, sent ? `${C.names[s.to]} has ${s.label}. ${first(sent.by)} sent it.` : `This looks like it's for ${C.names[s.to]}.`),
-        !sent && h("button", { className: "btn sun", onclick: () => { sendClue(g, s); setTimeout(() => openPuzzle(g, p), 60); } }, `Send ${s.label} to ${C.names[s.to]}`))));
+      const s = z.send, sent = gotClue(s.to), ok = useful(s.to), to = C.names[s.to], up = ahead(s.to, g);
+      b.append(itemCard(s.icon, h("div", {}, h("p", { style: "margin-bottom:8px" }, sent ? `${to} has ${s.label}. ${first(sent.by)} sent it.` : !ok ? `${to} managed without ${s.label}. It's worth nothing now.`
+          : up ? `This would help ${to}, and they're ahead of you. Send it and everyone in your group gets 20 points, but everyone in theirs gets 30.` : `This would help ${to}, who aren't ahead of you. Send it and everyone in your group gets 20 points.`),
+        ok && h("p", { style: "margin-bottom:8px" }, "If they solve it on their own first, you get nothing."),
+        ok && h("button", { className: "btn sun", onclick: () => { sendClue(g, s); setTimeout(() => openPuzzle(g, p), 60); } }, `Send ${s.label} to ${to}`))));
     }
     const next = PIDS[PIDS.indexOf(p) + 1];
     b.append(h("div", { className: "row" }, onward(next ? () => openPuzzle(g, next) : back),
@@ -175,15 +196,15 @@ function openPuzzle(g, p, replay) {
   }, "done-" + g + p);
 
   show(b => {
-    const hb = hintBox(p, z.hints), msg = h("div", { className: "msg", role: "status" }), area = h("div");
+    const hb = hintBox(p, z.hints, z.t), msg = h("div", { className: "msg", role: "status" }), area = h("div");
     b.append(topbar(hb.btn), h("h2", {}, z.t), z.pic ? h("div", { className: "lead" }, img(z.pic, "A photo from the show")) : "", h("p", {}, z.intro), hb.box);
     const got = gotClue(g), needs = z.needs;
     if (needs) b.append(got ? itemCard(needs.icon, needs.text || `${C.names[needs.from]} sent you ${needs.label}.`)
-      : h("div", { className: "note bad" }, h("p", {}, `${needs.need || `You need ${needs.label}.`} ${C.names[needs.from]} will find it on their path.`),
-        h("a", { className: "btn", target: "_blank", rel: "noopener", href: "https://wa.me/?text=" + encodeURIComponent(`${C.names[needs.from]}! We're stuck. ${needs.ask || `Do you have ${needs.label}?`} 🙏`) }, "Nag them on WhatsApp")));
+      : h("div", { className: "note" }, h("p", {}, `${needs.need} ${C.names[needs.from]} ${needs.find}`),
+        h("a", { className: "btn", target: "_blank", rel: "noopener", href: "https://wa.me/?text=" + encodeURIComponent(`${C.names[needs.from]}! ${needs.ask} It's 20 points for each of you. 🙏`) }, "Ask them on WhatsApp")));
     b.append(area, msg);
     const say = (t, ok) => { msg.textContent = t; msg.className = "msg " + (ok ? "ok" : "bad"); };
-    const ctx = { z, h, norm, area, say, got: !needs || !!got, dev: DEV, mapsKey: CFG.mapsKey, people: C.people,
+    const ctx = { z, h, norm, area, say, got: !!got, dev: DEV, mapsKey: CFG.mapsKey, people: C.people,
       mem: load(me + p + g, {}), save: v => save(me + p + g, v),
       wrong(t) { score({ wrong: (my().wrong || 0) + 1 }); say(t); },
       solve() { solve(g, p); setTimeout(() => { if (open === "play-" + g + p) openPuzzle(g, p); }, 900); } };
@@ -206,7 +227,7 @@ export const photo = (q, i, extra, pick) => h("div", { className: "ph" }, h("but
 
 function openFinal() {
   show(b => {
-    const F = C.final, hb = hintBox("final", F.hints), msg = h("div", { className: "msg bad", role: "status" }), cv = h("canvas", { className: "dots", width: 640, height: 640, "aria-label": "A circle of coloured dots with a hidden number" });
+    const F = C.final, hb = hintBox("final", F.hints, F.t), msg = h("div", { className: "msg bad", role: "status" }), cv = h("canvas", { className: "dots", width: 640, height: 640, "aria-label": "A circle of coloured dots with a hidden number" });
     const ins = ["First", "Second", "Third"].map(t => h("input", { type: "text", autocomplete: "off", "aria-label": t + " answer", placeholder: t + " answer", style: "margin-bottom:10px" }));
     const num = h("input", { type: "text", inputMode: "numeric", autocomplete: "off", "aria-label": "Number in the dots", placeholder: "The number in the dots", style: "margin-bottom:14px" });
     b.append(topbar(hb.btn), h("h2", {}, F.t), h("p", {}, F.intro), hb.box, ...ins, cv, num, h("button", { className: "btn wide", onclick: () => {
@@ -234,12 +255,13 @@ function openWish() {
 }
 function openBoard() {
   show(b => {
-    const S = Object.values(store.state.scores), g0 = person(me)[2], fmt = n => Math.round(n);
-    const avg = g => { const l = S.filter(s => s.group === g); return l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0; };
+    const S = Object.values(store.state.scores), g0 = person(me)[2], b0 = bonus(g0), fmt = n => Math.round(n);
+    const avg = g => { const l = S.filter(s => s.group === g); return (l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0) + bonus(g).all; };
     b.append(topbar(), h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), h("table", {}, h("tr", {}, h("th", {}, "Group"), h("th", {}, "Solved"), h("th", {}, "Points per player")),
       Object.keys(C.names).sort((a, c) => avg(c) - avg(a)).map(g => h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, PIDS.filter(p => solved(g, p)).length + " of 4"), h("td", {}, fmt(avg(g)))))),
-      h("h3", {}, "Inside " + C.names[g0]), h("table", {}, S.filter(s => s.group === g0).sort((a, c) => total(c) - total(a)).map((s, i) => h("tr", {}, h("td", {}, h("span", { className: "by" }, face(s.name, "sm"), `${i + 1}. ${first(s.name)}${s.name === me ? " (you)" : ""}`)), h("td", {}, fmt(total(s)))))),
-      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, playing it later gets 50, and sending a clue gets 40. Each photo you catch is 1. Hints cost 15 and wrong answers cost 5."), onward(back, "Back to the game"));
+      h("h3", {}, "Group bonus"), h("table", {}, h("tr", {}, ["Group", "Clues sent", "Clue while ahead", "In the lead"].map(t => h("th", {}, t))), Object.keys(C.names).map(g => { const q = bonus(g); return h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, q.sent), h("td", {}, q.got), h("td", {}, q.lead)); })),
+      h("h3", {}, "Inside " + C.names[g0]), h("table", {}, S.filter(s => s.group === g0).sort((a, c) => total(c) - total(a)).map((s, i) => h("tr", {}, h("td", {}, h("span", { className: "by" }, face(s.name, "sm"), `${i + 1}. ${first(s.name)}${s.name === me ? " (you)" : ""}`)), h("td", {}, fmt(total(s) + b0.all))))),
+      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, and playing it later gets 50. Each photo you catch is 1. Hints cost 15 and wrong answers cost 5. The group bonus is added to everyone in that group."), onward(back, "Back to the game"));
   }, "board");
 }
 function openRules() { show(b => { b.append(h("h2", { style: "margin-top:14px" }, "How this works"), h("ol", { className: "rules" }, C.rules.map(r => h("li", {}, r))), onward()); }, "rules"); }
@@ -268,11 +290,11 @@ function drawHub() {
   if (!me) hub.dataset.g = "", kids.push(login());
   else {
     const g = hub.dataset.g = person(me)[2], allDone = Object.keys(C.names).every(groupDone), fin = grp("final").solved;
-    kids.push(h("div", { className: "who" }, h("b", {}, `Hi, ${first(me).split(" ")[0]}`), h("span", { className: "pill" }, `${C.names[g]} · ${total(my())} points`)));
+    kids.push(h("div", { className: "who" }, h("b", {}, `Hi, ${first(me).split(" ")[0]}`), h("span", { className: "pill" }, `${C.names[g]} · ${mine()} points`)));
     if (fin) kids.push(invite());
     kids.push(h("ol", { className: "steps" }, PIDS.map((p, i) => {
-      const z = puzzle(g, p), d = solved(g, p), can = !i || solved(g, PIDS[i - 1]), unsent = d && z.send && !gotClue(z.send.to);
-      const sub = d ? (unsent ? `Send ${z.send.label} to ${C.names[z.send.to]}` : `Solved by ${d.by === me ? "you" : first(d.by)}`) : !can ? "Locked" : z.needs && !gotClue(g) ? `You'll need something from ${C.names[z.needs.from]}` : "Ready to play";
+      const z = puzzle(g, p), d = solved(g, p), can = !i || solved(g, PIDS[i - 1]), unsent = d && z.send && useful(z.send.to);
+      const sub = d ? (unsent ? `You have ${z.send.label} for ${C.names[z.send.to]}` : `Solved by ${d.by === me ? "you" : first(d.by)}`) : !can ? "Locked" : z.needs && !gotClue(g) ? `Easier with help from ${C.names[z.needs.from]}` : "Ready to play";
       return h("li", { className: d ? "done" : "" }, h("button", { disabled: !can, onclick: () => openPuzzle(g, p) }, h("span", { className: "num" }, d ? "✓" : i + 1), h("span", {}, h("b", {}, can ? z.t : "???"), h("small", {}, sub))));
     })));
     const doorOpen = solved(g, { g1: "p1", g2: "p3", g3: "p3" }[g]);

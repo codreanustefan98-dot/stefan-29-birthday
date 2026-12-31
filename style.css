@@ -136,3 +136,4 @@ img{max-width:100%}
 @media(prefers-reduced-motion:reduce){.fall,.stk.big{animation:none}}
 .onward{margin-top:8px;font-size:19px;min-height:54px}
 .rules{padding-left:26px}.rules li{margin-bottom:12px}
+td b { white-space: nowrap; }
