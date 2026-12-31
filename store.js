@@ -18,8 +18,8 @@ function goLocal(why) {
   store.reset = async () => { store.state = { groups: {}, scores: {}, rsvp: {} }; try { localStorage.removeItem(key); } catch {} store.onchange(); };
 }
 
-export async function connect(cfg, room) {
-  store.room = room;
+export async function connect(cfg, room, solo) {
+  store.room = room; if (solo) return goLocal("solo test");
   try {
     const [app, auth, fs] = await Promise.race([Promise.all(["app", "auth", "firestore"].map(m => import(FB + m + ".js"))), later(9000, "Firebase didn't load")]);
     const a = app.initializeApp(cfg.firebase), db = fs.getFirestore(a);

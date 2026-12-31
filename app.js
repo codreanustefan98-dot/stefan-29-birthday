@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=8";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=8";
+import { store, connect } from "./store.js?v=9";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=9";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=8", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=9", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -339,7 +339,7 @@ function changed() {
   if (!open) { const y = scrollY; const typing = document.activeElement?.id === "nm" || (!me && hub.querySelector(".card")); if (!typing) drawHub(); scrollTo(0, y); }
 }
 hub.append(h("h1", {}, "IT'S MY BIRTHDAY!"), h("p", { className: "foot" }, "Lighting the candles..."));
-await connect(CFG, ROOM);
+await connect(CFG, ROOM, DEV && new URLSearchParams(location.search).has("solo"));
 if (me && !person(me)) me = null;
 store.onchange = changed; hub.replaceChildren(); changed(); drawHub();
 if (DEV) document.body.append(h("div", { className: "dev" }, h("button", { onclick: () => { me = null; save("me", null); if (open) back(); else drawHub(); } }, "Switch player"), h("button", { onclick: async e => { if (e.target.dataset.sure) { await store.reset(); Object.keys(localStorage).filter(k => k.startsWith("b29-test-")).forEach(k => localStorage.removeItem(k)); location.reload(); } else { e.target.dataset.sure = 1; e.target.textContent = "Sure? Tap again"; } } }, "Reset test room")));
