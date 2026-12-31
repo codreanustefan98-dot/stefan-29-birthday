@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=12";
+import { photo, img } from "./app.js?v=13";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
@@ -178,13 +178,14 @@ function dials(h, d) {
 
 /* Random red/green noise hides a number that only differs along blue/yellow.
    Someone who can't tell red from green isn't distracted by the noise. */
-export function dotPlate(cv, text) {
-  const N = 640, x = cv.getContext("2d"), m = new OffscreenCanvas(N, N).getContext("2d");
-  m.font = "900 400px Impact, 'Arial Black', sans-serif"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText(text, N / 2, N / 2 + 12);
-  const px = m.getImageData(0, 0, N, N).data; let s = 29; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+/* The decoy is drawn in red and green, which normal eyes notice first. The real number only differs in blue and yellow. */
+export function dotPlate(cv, text, decoy) {
+  const N = 640, x = cv.getContext("2d"), mask = t => { const m = Object.assign(document.createElement("canvas"), { width: N, height: N }).getContext("2d"); m.font = "900 400px Impact, 'Arial Black', sans-serif"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText(t, N / 2, N / 2 + 12);
+    const d = m.getImageData(0, 0, N, N).data; return (a, b) => d[((b | 0) * N + (a | 0)) * 4 + 3] > 120; };
+  const real = mask(text), fake = mask(decoy); let s = 29; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const lab = (L, a, b) => { const y = (L + 16) / 116, f = t => t > .2069 ? t ** 3 : (t - 16 / 116) / 7.787, X = .9505 * f(y + a / 500), Y = f(y), Z = 1.089 * f(y - b / 200); return "rgb(" + [3.2406 * X - 1.5372 * Y - .4986 * Z, -.9689 * X + 1.8758 * Y + .0415 * Z, .0557 * X - .204 * Y + 1.057 * Z].map(v => Math.round(255 * Math.min(1, Math.max(0, v <= .0031 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)))) + ")"; };
   x.fillStyle = "#f3efe4"; x.fillRect(0, 0, N, N); const D = [];
   for (let t = 0; t < 26000; t++) { const r = 5 + R() * 9 * (1 - t / 30000), a = R() * 6.283, q = Math.sqrt(R()) * (N / 2 - 16), cx = N / 2 + q * Math.cos(a), cy = N / 2 + q * Math.sin(a);
     if (D.some(d => (d[0] - cx) ** 2 + (d[1] - cy) ** 2 < (d[2] + r + 1.5) ** 2)) continue; D.push([cx, cy, r]);
-    const ink = px[((cy | 0) * N + (cx | 0)) * 4 + 3] > 120; x.fillStyle = lab(52 + R() * 20, R() < .5 ? -34 + R() * 12 : 32 + R() * 20, ink ? 14 : 40); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
+    const red = R() < .95 ? fake(cx, cy) : !fake(cx, cy); x.fillStyle = lab(52 + R() * 20, red ? 42 + R() * 14 : -42 + R() * 12, (real(cx, cy) ? 10 : 42) + (R() - .5) * 6); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }
 }

@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=12";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=12";
+import { store, connect } from "./store.js?v=13";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=13";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=12", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=13", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -234,10 +234,10 @@ function openFinal() {
       const v = ins.map(i => norm(i.value)), right = v.every((x, i) => x === F.order[i]), same = [...v].sort().join() === [...F.order].sort().join();
       if (right && norm(num.value) === F.dots) return finish();
       score({ wrong: (my().wrong || 0) + 1 });
-      msg.textContent = right ? F.wrongDots : same ? F.wrongOrder : "No one will remember these answers. At least one is wrong.";
+      msg.textContent = right ? (norm(num.value) === F.decoy ? F.wrongDecoy : F.wrongDots) : same ? F.wrongOrder : "No one will remember these answers. At least one is wrong.";
     } }, "Open it"), msg);
     if (DEV) b.append(h("button", { className: "btn ghost", onclick: finish }, "Dev: solve this"));
-    dotPlate(cv, F.dots);
+    dotPlate(cv, F.dots, F.decoy);
   }, "final");
 }
 function finish() {
