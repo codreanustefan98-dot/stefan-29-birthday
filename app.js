@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=17";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=17";
+import { store, connect } from "./store.js?v=18";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=18";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=17", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=18", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -297,10 +297,18 @@ let mi = 0; (function tick() {
 setInterval(() => { if (!still.matches) document.querySelectorAll('.flame:not([data-i="2"])').forEach(f => { f.style.transform = `scale(${.9 + Math.random() * .15},${.85 + Math.random() * .25})`; }); }, 240);
 
 /* ?host: who's coming and how far everyone is. It only reads. */
+function hostBoard() {
+  const S = Object.values(store.state.scores).filter(s => s.at && person(s.name)), G = Object.keys(C.names), B = Object.fromEntries(G.map(g => [g, bonus(g)])), fmt = n => Math.round(n);
+  const avg = g => { const l = S.filter(s => s.group === g); return (l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0) + B[g].all; }, pts = s => total(s) + B[s.group].all;
+  const tab = (heads, rows) => h("table", {}, h("tr", {}, heads.map(t => h("th", {}, t))), rows.map(r => h("tr", {}, r.map((c, i) => h("td", {}, i ? c : h("b", {}, c))))));
+  return h("div", { className: "card" }, h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), tab(["Group", "Solved", "Points per player"], [...G].sort((a, c) => avg(c) - avg(a)).map(g => [C.names[g], count(g) + " of 4", fmt(avg(g))])),
+    h("h3", {}, "Group bonus"), tab(["Group", "Clues sent", "Clue while ahead", "In the lead"], G.map(g => [C.names[g], B[g].sent, B[g].got, B[g].lead])),
+    h("h3", {}, "Everyone playing"), S.length ? tab(["Player", "Group", "Points"], [...S].sort((a, c) => pts(c) - pts(a)).map((s, i) => [`${i + 1}. ${person(s.name)[1]}`, C.names[s.group], fmt(pts(s))])) : h("p", {}, "Nobody has started yet."));
+}
 function hostPage() {
   const S = store.state, P = everyone(), ans = id => S.rsvp[id]?.ans, n = a => P.filter(p => ans(p[0]) === a).length;
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
-  return [h("h1", {}, "IT'S MY BIRTHDAY!"), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${P.length - n("yes") - n("no")} no answer yet.`),
+  return [h("h1", {}, "IT'S MY BIRTHDAY!"), hostBoard(), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${P.length - n("yes") - n("no")} no answer yet.`),
     ...Object.keys(C.names).flatMap(g => { const last = PIDS.filter(p => solved(g, p)).map(p => solved(g, p).at).sort().pop();
       return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, P.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (S.scores[p[0]]?.at ? "Playing" : "Not opened yet")))))]; }),
     h("p", { style: "margin-top:16px" }, grp("final").solved ? `${first(grp("final").solved.by)} opened the Final Lock.` : "The Final Lock is still closed."))];
