@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=14";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=14";
+import { store, connect } from "./store.js?v=15";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=15";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=14", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=15", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -27,6 +27,7 @@ export const C = await unlock().catch(e => {
 const urls = {};
 const pic = id => urls[id] ||= open1("p/" + C.pics[id][0], KEY).then(b => URL.createObjectURL(new Blob([b], { type: "image/webp" }))).catch(e => { delete urls[id]; throw e; });
 const CFG = window.CONFIG, DEV = new URLSearchParams(location.search).has("dev");
+const HOST = new URLSearchParams(location.search).has("host");
 const ROOM = CFG.live && !DEV ? "live" : "test";
 const $ = s => document.querySelector(s), hub = $("#hub"), panel = $("#panel");
 const PIDS = ["p1", "p2", "p3", "p4"];
@@ -285,7 +286,17 @@ let mi = 0; (function tick() {
 })();
 setInterval(() => { if (!still.matches) document.querySelectorAll('.flame:not([data-i="2"])').forEach(f => { f.style.transform = `scale(${.9 + Math.random() * .15},${.85 + Math.random() * .25})`; }); }, 240);
 
+/* ?host: who's coming and how far everyone is. It only reads. */
+function hostPage() {
+  const S = store.state, ans = id => S.rsvp[id]?.ans, n = a => C.people.filter(p => ans(p[0]) === a).length;
+  const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+  return [h("h1", {}, "IT'S MY BIRTHDAY!"), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${C.people.length - n("yes") - n("no")} no answer yet.`),
+    ...Object.keys(C.names).flatMap(g => { const last = PIDS.filter(p => solved(g, p)).map(p => solved(g, p).at).sort().pop();
+      return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, C.people.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (S.scores[p[0]] ? "Playing" : "Not opened yet")))))]; }),
+    h("p", { style: "margin-top:16px" }, grp("final").solved ? `${first(grp("final").solved.by)} opened the Final Lock.` : "The Final Lock is still closed."))];
+}
 function drawHub() {
+  if (HOST) return hub.replaceChildren(...hostPage(), h("p", { className: "foot" }, CFG.version + (ROOM === "test" ? " · test room" : " · real game")));
   const kids = [h("h1", {}, "IT'S MY BIRTHDAY!"), scene()];
   if (!me) hub.dataset.g = "", kids.push(login());
   else {
@@ -325,7 +336,7 @@ function invite() {
     h("div", { className: "row", style: "justify-content:center" }, h("button", { className: "btn " + (r === "no" ? "ghost" : "sun"), onclick: () => set("yes") }, r === "yes" ? "✓ I'm in!" : "I'm in!"), h("button", { className: "btn ghost", onclick: () => set("no") }, r === "no" ? "✓ Can't make it" : "Can't make it")),
     h("p", { style: "margin:16px 0 0" }, "Got photos of us from the past year? ", h("br"), h("span", { style: "display:inline-block;margin-top:10px" }, albumLink())),
     load(me + "wish", 0) ? h("button", { className: "btn sun wide", style: "margin-top:16px", onclick: openWish }, "Open the wish list")
-      : h("p", { style: "margin:16px 0 0" }, I.nudge, h("br"), h("button", { className: "btn ghost", style: "margin-top:10px", onclick: openWish }, "Look at the candles")));
+      : h("div", {}, h("div", { className: "verse", style: "margin-top:20px;text-align:left" }, I.nudge.map(l => h("div", {}, l))), h("button", { className: "btn ghost", onclick: openWish }, "Look at the candles")));
 }
 
 /* ---------- live updates ---------- */
@@ -339,10 +350,10 @@ function changed() {
     if (grp("final").solved && !old.final?.solved && grp("final").solved.by !== me) { toast(`${first(grp("final").solved.by)} opened the final lock!`); confetti(); rain(24); }
   }
   prev = prev.replace(/^\{/, '{"__ready":1' + (prev.length > 2 ? "," : ""));
-  if (!open) { const y = scrollY; const typing = document.activeElement?.id === "nm" || (!me && hub.querySelector(".card")); if (!typing) drawHub(); scrollTo(0, y); }
+  if (!open) { const y = scrollY; const typing = document.activeElement?.id === "nm" || (!HOST && !me && hub.querySelector(".card")); if (!typing) drawHub(); scrollTo(0, y); }
 }
 hub.append(h("h1", {}, "IT'S MY BIRTHDAY!"), h("p", { className: "foot" }, "Lighting the candles..."));
 await connect(CFG, ROOM, DEV && new URLSearchParams(location.search).has("solo"));
-if (me && !person(me)) me = null;
+if (HOST || (me && !person(me))) me = null;
 store.onchange = changed; hub.replaceChildren(); changed(); drawHub();
 if (DEV) document.body.append(h("div", { className: "dev" }, h("button", { onclick: () => { me = null; save("me", null); if (open) back(); else drawHub(); } }, "Switch player"), h("button", { onclick: async e => { if (e.target.dataset.sure) { await store.reset(); Object.keys(localStorage).filter(k => k.startsWith("b29-test-")).forEach(k => localStorage.removeItem(k)); location.reload(); } else { e.target.dataset.sure = 1; e.target.textContent = "Sure? Tap again"; } } }, "Reset test room")));
