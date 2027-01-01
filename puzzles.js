@@ -1,4 +1,4 @@
-import { photo, img } from "./app.js?v=13";
+import { photo, img } from "./app.js?v=14";
 const svg = (vb, s) => `<svg viewBox="${vb}" aria-hidden="true">${s}</svg>`;
 export const ICONS = {
   ice: svg("0 0 64 64", '<path d="M12 20l20-10 20 10v26L32 56 12 46z" fill="#bfe6ff" stroke="#5fb2e6" stroke-width="3" stroke-linejoin="round"/><path d="M12 20l20 10 20-10M32 30v26" fill="none" stroke="#5fb2e6" stroke-width="3"/><path d="M19 30v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
