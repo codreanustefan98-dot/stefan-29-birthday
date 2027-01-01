@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=15";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=15";
+import { store, connect } from "./store.js?v=16";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=16";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=15", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=16", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -109,7 +109,8 @@ const grp = g => store.state.groups[g] || {};
 const solved = (g, p) => grp(g).solved?.[p];
 const gotClue = g => grp(g).got;
 const my = () => store.state.scores[me] || {};
-const total = s => Object.values(s.pts || {}).reduce((a, b) => a + b, 0) - 15 * Object.values(s.hints || {}).reduce((a, b) => a + b, 0) - 5 * (s.wrong || 0) + (s.caught || 0);
+const total = s => Object.values(s.pts || {}).reduce((a, b) => a + b, 0) - Object.values(s.hints || {}).reduce((a, n) => a + 15 * n * (n + 1) / 2, 0)   // 15, then 30, then 45
+    - 5 * (s.wrong || 0) + (s.caught || 0);
 /* Group points, the same for everyone in the group: clues sent, clues received while ahead, and time in the lead. */
 const LEAD = 2 * 36e5, count = g => PIDS.filter(p => solved(g, p)).length;
 const needer = g => PIDS.find(p => puzzle(g, p).needs);
@@ -165,7 +166,7 @@ function hintBox(key, hints, title) {
   const used = () => my().hints?.[key] || 0;
   const box = h("div");
   const text = () => h("a", { className: "btn", target: "_blank", rel: "noopener", href: `https://wa.me/${C.mom}?text=` + encodeURIComponent(`Hi Vali's mom, it's ${first(me)}. I'm stuck on “${title}”. 🙏`) }, "Text Vali's mom");
-  const list = () => { box.replaceChildren(...hints.slice(0, used()).map(t => h("div", { className: "note" }, t)), ...(used() >= hints.length ? [h("div", { className: "note" }, h("p", {}, "That's all she'll say on the phone. She does answer texts."), text())] : [])); btn.hidden = used() >= hints.length; };
+  const list = () => { box.replaceChildren(...hints.slice(0, used()).map(t => h("div", { className: "note" }, t)), ...(used() >= hints.length ? [h("div", { className: "note" }, h("p", {}, "That's all she'll say on the phone. She does answer texts."), text())] : [])); btn.hidden = used() >= hints.length; btn.textContent = `Call Vali's mom (−${15 * (used() + 1)})`; };
   const btn = h("button", { onclick: async () => {
     const n = used(); if (n >= hints.length) return list();
     btn.disabled = true;
@@ -262,7 +263,7 @@ function openBoard() {
       Object.keys(C.names).sort((a, c) => avg(c) - avg(a)).map(g => h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, PIDS.filter(p => solved(g, p)).length + " of 4"), h("td", {}, fmt(avg(g)))))),
       h("h3", {}, "Group bonus"), h("table", {}, h("tr", {}, ["Group", "Clues sent", "Clue while ahead", "In the lead"].map(t => h("th", {}, t))), Object.keys(C.names).map(g => { const q = bonus(g); return h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, q.sent), h("td", {}, q.got), h("td", {}, q.lead)); })),
       h("h3", {}, "Inside " + C.names[g0]), h("table", {}, S.filter(s => s.group === g0).sort((a, c) => total(c) - total(a)).map((s, i) => h("tr", {}, h("td", {}, h("span", { className: "by" }, face(s.name, "sm"), `${i + 1}. ${first(s.name)}${s.name === me ? " (you)" : ""}`)), h("td", {}, fmt(total(s) + b0.all))))),
-      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, and playing it later gets 50. Each photo you catch is 1. Hints cost 15 and wrong answers cost 5. The group bonus is added to everyone in that group."), onward(back, "Back to the game"));
+      h("p", { style: "margin-top:16px;color:var(--soft)" }, "First to solve gets 100, and playing it later gets 50. Each photo you catch is 1. Hints cost 15, then 30, then 45 on the same puzzle, and wrong answers cost 5. The group bonus is added to everyone in that group."), onward(back, "Back to the game"));
   }, "board");
 }
 function openRules() { show(b => { b.append(h("h2", { style: "margin-top:14px" }, "How this works"), h("ol", { className: "rules" }, C.rules.map(r => h("li", {}, r))), onward()); }, "rules"); }
@@ -336,7 +337,7 @@ function invite() {
     h("div", { className: "row", style: "justify-content:center" }, h("button", { className: "btn " + (r === "no" ? "ghost" : "sun"), onclick: () => set("yes") }, r === "yes" ? "✓ I'm in!" : "I'm in!"), h("button", { className: "btn ghost", onclick: () => set("no") }, r === "no" ? "✓ Can't make it" : "Can't make it")),
     h("p", { style: "margin:16px 0 0" }, "Got photos of us from the past year? ", h("br"), h("span", { style: "display:inline-block;margin-top:10px" }, albumLink())),
     load(me + "wish", 0) ? h("button", { className: "btn sun wide", style: "margin-top:16px", onclick: openWish }, "Open the wish list")
-      : h("div", {}, h("div", { className: "verse", style: "margin-top:20px;text-align:left" }, I.nudge.map(l => h("div", {}, l))), h("button", { className: "btn ghost", onclick: openWish }, "Look at the candles")));
+      : h("div", {}, h("div", { className: "verse", style: "margin-top:20px;text-align:left" }, I.nudge.map(l => h("div", {}, l)))));
 }
 
 /* ---------- live updates ---------- */

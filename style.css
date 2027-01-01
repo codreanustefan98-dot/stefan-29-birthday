@@ -137,3 +137,4 @@ img{max-width:100%}
 .onward{margin-top:8px;font-size:19px;min-height:54px}
 .rules{padding-left:26px}.rules li{margin-bottom:12px}
 td b { white-space: nowrap; }
+.ai { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
