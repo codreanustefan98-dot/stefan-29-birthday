@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=16";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=16";
+import { store, connect } from "./store.js?v=17";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=17";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=16", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=17", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -103,7 +103,16 @@ function openAlbum() {
 
 /* ---------- player and scores ---------- */
 let me = load("me", null), open = null;
-const person = id => C.people.find(p => p[0] === id);
+/* +1s live in the scores list with a label and who they came with. They only count as players once they've opened the game (at). */
+const plus = () => Object.entries(store.state.scores).filter(([, s]) => s.label && C.people.some(p => p[0] === s.with)).map(([id, s]) => [id, `${s.label} (+1 of ${C.people.find(p => p[0] === s.with)[1].split(" (")[0]})`, s.group]);
+const everyone = () => [...C.people, ...plus()];
+const person = id => C.people.find(p => p[0] === id) || plus().find(p => p[0] === id);
+function addPlus(label, host) {
+  label = label.trim().replace(/\s+/g, " ").slice(0, 30); if (!label) return null;
+  const id = `p-${host}-${norm(label).toLowerCase().slice(0, 14) || Math.random().toString(36).slice(2, 8)}`, d = { name: id, label, with: host, group: person(host)[2] };
+  store.state.scores[id] = { ...store.state.scores[id], ...d };
+  store.merge("scores", id, d).catch(lost); return id;
+}
 const first = id => (person(id)?.[1] || "Someone").split(" (")[0];
 const grp = g => store.state.groups[g] || {};
 const solved = (g, p) => grp(g).solved?.[p];
@@ -257,7 +266,7 @@ function openWish() {
 }
 function openBoard() {
   show(b => {
-    const S = Object.values(store.state.scores), g0 = person(me)[2], b0 = bonus(g0), fmt = n => Math.round(n);
+    const S = Object.values(store.state.scores).filter(s => s.at && person(s.name)), g0 = person(me)[2], b0 = bonus(g0), fmt = n => Math.round(n);
     const avg = g => { const l = S.filter(s => s.group === g); return (l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0) + bonus(g).all; };
     b.append(topbar(), h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), h("table", {}, h("tr", {}, h("th", {}, "Group"), h("th", {}, "Solved"), h("th", {}, "Points per player")),
       Object.keys(C.names).sort((a, c) => avg(c) - avg(a)).map(g => h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, PIDS.filter(p => solved(g, p)).length + " of 4"), h("td", {}, fmt(avg(g)))))),
@@ -272,7 +281,7 @@ function openRules() { show(b => { b.append(h("h2", { style: "margin-top:14px" }
 const cake = `<svg viewBox="0 0 210 170" aria-hidden="true"><ellipse cx="105" cy="160" rx="100" ry="9" fill="#13285f"/><rect x="22" y="100" width="166" height="56" rx="10" fill="#ff5f4a"/><path d="M22 112q0-14 14-14h138q14 0 14 14v8q-10 12-21 0-10 12-21 0-10 12-21 0-10 12-20 0-10 12-21 0-10 12-21 0-10 12-20 0-10 12-21 0z" fill="#fff"/><rect x="50" y="64" width="110" height="38" rx="8" fill="#ffd12e"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${59 + i * 21}" y="38" width="8" height="28" rx="2" fill="${i % 2 ? "#5aa9ff" : "#fff"}"/><path class="flame" data-i="${i}" d="M${63 + i * 21} 15q8 11 0 20q-8-9 0-20z" fill="#ffb21c"/>`).join("")}</svg>`;
 const ang = (a, r) => `${50 + r * Math.sin(a)} ${50 - r * Math.cos(a)}`;
 const clock = `<svg class="clock" viewBox="0 0 100 100" role="img" aria-label="A clock showing 3:12"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#16203f" stroke-width="6"/>${Array.from({ length: 12 }, (_, i) => `<path d="M${ang(i * Math.PI / 6, 38)}L${ang(i * Math.PI / 6, i % 3 ? 34 : 30)}" stroke="#16203f" stroke-width="3"/>`).join("")}<path d="M50 50L${ang(Math.PI * 2 * (3.2 / 12), 20)}" stroke="#16203f" stroke-width="7" stroke-linecap="round"/><path d="M50 50L${ang(Math.PI * 2 * .2, 31)}" stroke="#ff5f4a" stroke-width="4.5" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#16203f"/></svg>`;
-let picks; const crew = () => { const all = C.people.map(p => p[0]).filter(id => id !== me).sort(() => Math.random() - .5); if (!picks || picks.me !== me) { picks = ["host", ...(me ? [me] : []), ...all].slice(0, 5); picks.me = me; } return picks; };
+let picks; const crew = () => { const all = C.people.map(p => p[0]).filter(id => id !== me).sort(() => Math.random() - .5); if (!picks || picks.me !== me) { picks = ["host", ...(C.stickers[me] ? [me] : []), ...all].slice(0, 5); picks.me = me; } return picks; };
 const scene = () => h("div", { className: "scene" }, h("div", { html: clock, style: "display:contents" }),
   crew().map((id, i) => h("span", { className: "spot s" + i }, face(id))),
   h("button", { className: "cakebtn", "aria-label": "A birthday cake with five candles", onclick: () => me && openWish(), html: cake }));
@@ -289,11 +298,11 @@ setInterval(() => { if (!still.matches) document.querySelectorAll('.flame:not([d
 
 /* ?host: who's coming and how far everyone is. It only reads. */
 function hostPage() {
-  const S = store.state, ans = id => S.rsvp[id]?.ans, n = a => C.people.filter(p => ans(p[0]) === a).length;
+  const S = store.state, P = everyone(), ans = id => S.rsvp[id]?.ans, n = a => P.filter(p => ans(p[0]) === a).length;
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
-  return [h("h1", {}, "IT'S MY BIRTHDAY!"), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${C.people.length - n("yes") - n("no")} no answer yet.`),
+  return [h("h1", {}, "IT'S MY BIRTHDAY!"), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${P.length - n("yes") - n("no")} no answer yet.`),
     ...Object.keys(C.names).flatMap(g => { const last = PIDS.filter(p => solved(g, p)).map(p => solved(g, p).at).sort().pop();
-      return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, C.people.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (S.scores[p[0]] ? "Playing" : "Not opened yet")))))]; }),
+      return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, P.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (S.scores[p[0]]?.at ? "Playing" : "Not opened yet")))))]; }),
     h("p", { style: "margin-top:16px" }, grp("final").solved ? `${first(grp("final").solved.by)} opened the Final Lock.` : "The Final Lock is still closed."))];
 }
 function drawHub() {
@@ -320,21 +329,32 @@ function drawHub() {
   hub.replaceChildren(...kids);
 }
 function login() {
-  const sel = h("select", { id: "nm" }, h("option", { value: "" }, "Choose your name"), [...C.people].sort((a, b) => a[1].localeCompare(b[1])).map(p => h("option", { value: p[0] }, p[1])));
+  const sel = h("select", { id: "nm" }, h("option", { value: "" }, "Choose your name"), everyone().sort((a, b) => a[1].localeCompare(b[1])).map(p => h("option", { value: p[0] }, p[1])));
   const card = h("div", { className: "card" }, h("h2", {}, "Who are you?"), h("p", {}, "There's a party. The invite is locked, and you'll need your friends to open it."), h("label", { htmlFor: "nm" }, "Your name"), sel, h("p"),
     h("button", { className: "btn sun wide", onclick: () => {
       if (!sel.value) return toast("Pick your name first.");
-      const id = sel.value;
-      card.replaceChildren(face(id, "big"), h("h2", {}, `Are you really ${person(id)[1]}?`), store.state.scores[id] ? h("p", { className: "note" }, `${first(id)} has already started playing. Carry on if that was you on another phone.`) : "",
-        h("div", { className: "row" }, h("button", { className: "btn sun", onclick: () => { me = id; save("me", me); score({ at: Date.now() }); drawHub(); openRules(); } }, "Yes, that's me"), h("button", { className: "btn ghost", onclick: drawHub }, "No, go back")));
-    } }, "That's me"));
+      sure(sel.value);
+    } }, "That's me"), h("button", { className: "btn ghost wide", style: "margin-top:10px", onclick: plusOne }, "I'm someone's +1"));
+  function plusOne() {
+    const nm = h("input", { type: "text", id: "pn", autocomplete: "given-name", maxLength: 30 }), w = h("select", { id: "pw" }, h("option", { value: "" }, "Choose your friend"), [...C.people].sort((a, b) => a[1].localeCompare(b[1])).map(p => h("option", { value: p[0] }, p[1])));
+    card.replaceChildren(h("h2", {}, "Welcome, +1!"), h("p", {}, "You'll play in your friend's group."), h("label", { htmlFor: "pn" }, "Your name"), nm, h("p"), h("label", { htmlFor: "pw" }, "Who are you coming with?"), w, h("p"),
+      h("div", { className: "row" }, h("button", { className: "btn sun", onclick: () => { if (!nm.value.trim()) return toast("Type your name first."); if (!w.value) return toast("Pick who you're coming with."); const id = addPlus(nm.value, w.value); if (store.state.scores[id].at) sure(id); else go(id); } }, "Let's play"), h("button", { className: "btn ghost", onclick: drawHub }, "Go back")));
+  }
+  function go(id) { me = id; save("me", me); score({ at: Date.now() }); drawHub(); openRules(); }
+  function sure(id) {
+      card.replaceChildren(face(id, "big") || "", h("h2", {}, `Are you really ${person(id)[1]}?`), store.state.scores[id]?.at ? h("p", { className: "note" }, `${first(id)} has already started playing. Carry on if that was you on another phone.`) : "",
+        h("div", { className: "row" }, h("button", { className: "btn sun", onclick: () => go(id) }, "Yes, that's me"), h("button", { className: "btn ghost", onclick: drawHub }, "No, go back")));
+  }
   return card;
 }
+const bring = () => { const i = h("input", { type: "text", maxLength: 30, autocomplete: "off", "aria-label": "Your +1's name", placeholder: "Bringing a +1? Their name" });
+  return h("div", { className: "row", style: "flex-wrap:nowrap" }, i, h("button", { className: "btn", onclick: () => { const id = addPlus(i.value, me); if (!id) return toast("Type their name first."); store.merge("rsvp", id, { name: id, ans: "yes", at: Date.now() }).catch(lost); toast(`${first(id)} is on the list!`); drawHub(); } }, "Add")); };
 const albumLink = () => h("a", { className: "btn", target: "_blank", rel: "noopener", href: C.album }, "Add photos to the album");
 function invite() {
-  const I = C.invite, r = store.state.rsvp[me]?.ans, set = ans => { store.merge("rsvp", me, { name: me, ans, at: Date.now() }).catch(lost); if (ans === "yes") confetti(); toast(ans === "yes" ? "See you there!" : "We'll miss you."); };
+  const I = C.invite, r = store.state.rsvp[me]?.ans, mate = plus().filter(p => store.state.scores[p[0]].with === me), set = ans => { store.merge("rsvp", me, { name: me, ans, at: Date.now() }).catch(lost); if (ans === "yes") confetti(); toast(ans === "yes" ? "See you there!" : "We'll miss you."); };
   return h("div", { className: "card inv" }, flip(I.flip, "party"), h("h2", {}, I.t), h("p", {}, I.line), h("div", { className: "big" }, I.date), h("p", {}, I.time, h("br"), I.place),
     h("div", { className: "row", style: "justify-content:center" }, h("button", { className: "btn " + (r === "no" ? "ghost" : "sun"), onclick: () => set("yes") }, r === "yes" ? "✓ I'm in!" : "I'm in!"), h("button", { className: "btn ghost", onclick: () => set("no") }, r === "no" ? "✓ Can't make it" : "Can't make it")),
+    r === "yes" && C.people.some(p => p[0] === me) && h("div", { style: "margin-top:16px" }, mate.length ? h("p", { style: "margin:0 0 8px" }, `Coming with you: ${mate.map(p => first(p[0])).join(", ")}.`) : "", bring()),
     h("p", { style: "margin:16px 0 0" }, "Got photos of us from the past year? ", h("br"), h("span", { style: "display:inline-block;margin-top:10px" }, albumLink())),
     load(me + "wish", 0) ? h("button", { className: "btn sun wide", style: "margin-top:16px", onclick: openWish }, "Open the wish list")
       : h("div", {}, h("div", { className: "verse", style: "margin-top:20px;text-align:left" }, I.nudge.map(l => h("div", {}, l)))));
@@ -351,7 +371,7 @@ function changed() {
     if (grp("final").solved && !old.final?.solved && grp("final").solved.by !== me) { toast(`${first(grp("final").solved.by)} opened the final lock!`); confetti(); rain(24); }
   }
   prev = prev.replace(/^\{/, '{"__ready":1' + (prev.length > 2 ? "," : ""));
-  if (!open) { const y = scrollY; const typing = document.activeElement?.id === "nm" || (!HOST && !me && hub.querySelector(".card")); if (!typing) drawHub(); scrollTo(0, y); }
+  if (!open) { const y = scrollY; const typing = document.activeElement?.id === "nm" || (document.activeElement?.tagName === "INPUT" && document.activeElement.value) || (!HOST && !me && hub.querySelector(".card")); if (!typing) drawHub(); scrollTo(0, y); }
 }
 hub.append(h("h1", {}, "IT'S MY BIRTHDAY!"), h("p", { className: "foot" }, "Lighting the candles..."));
 await connect(CFG, ROOM, DEV && new URLSearchParams(location.search).has("solo"));
