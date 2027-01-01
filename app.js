@@ -1,5 +1,5 @@
-import { store, connect } from "./store.js?v=18";
-import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=18";
+import { store, connect } from "./store.js?v=19";
+import { PUZZLES, ICONS, dotPlate } from "./puzzles.js?v=19";
 
 /* Everything private is encrypted. The key is the last part of the link (#k=...) and is never in the repo. */
 const b64 = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -10,7 +10,7 @@ async function unlock() {
   let t = given; try { t ||= localStorage.getItem("b29-key"); } catch {}
   if (!t) throw new Error("no key");
   KEY = await crypto.subtle.importKey("raw", b64(t), "AES-GCM", false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=18", KEY)));
+  return JSON.parse(new TextDecoder().decode(await open1("pack.bin?v=19", KEY)));
 }
 export const C = await unlock().catch(e => {
   console.warn(e);
@@ -105,6 +105,8 @@ function openAlbum() {
 let me = load("me", null), open = null;
 /* +1s live in the scores list with a label and who they came with. They only count as players once they've opened the game (at). */
 const plus = () => Object.entries(store.state.scores).filter(([, s]) => s.label && C.people.some(p => p[0] === s.with)).map(([id, s]) => [id, `${s.label} (+1 of ${C.people.find(p => p[0] === s.with)[1].split(" (")[0]})`, s.group]);
+/* Only a +1 that somebody else added can be on the list without having played. */
+const played = s => !!s && !!(s.at || !s.label);
 const everyone = () => [...C.people, ...plus()];
 const person = id => C.people.find(p => p[0] === id) || plus().find(p => p[0] === id);
 function addPlus(label, host) {
@@ -266,7 +268,7 @@ function openWish() {
 }
 function openBoard() {
   show(b => {
-    const S = Object.values(store.state.scores).filter(s => s.at && person(s.name)), g0 = person(me)[2], b0 = bonus(g0), fmt = n => Math.round(n);
+    const S = Object.values(store.state.scores).filter(s => played(s) && person(s.name)), g0 = person(me)[2], b0 = bonus(g0), fmt = n => Math.round(n);
     const avg = g => { const l = S.filter(s => s.group === g); return (l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0) + bonus(g).all; };
     b.append(topbar(), h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), h("table", {}, h("tr", {}, h("th", {}, "Group"), h("th", {}, "Solved"), h("th", {}, "Points per player")),
       Object.keys(C.names).sort((a, c) => avg(c) - avg(a)).map(g => h("tr", {}, h("td", {}, h("b", {}, C.names[g])), h("td", {}, PIDS.filter(p => solved(g, p)).length + " of 4"), h("td", {}, fmt(avg(g)))))),
@@ -298,7 +300,7 @@ setInterval(() => { if (!still.matches) document.querySelectorAll('.flame:not([d
 
 /* ?host: who's coming and how far everyone is. It only reads. */
 function hostBoard() {
-  const S = Object.values(store.state.scores).filter(s => s.at && person(s.name)), G = Object.keys(C.names), B = Object.fromEntries(G.map(g => [g, bonus(g)])), fmt = n => Math.round(n);
+  const S = Object.values(store.state.scores).filter(s => played(s) && person(s.name)), G = Object.keys(C.names), B = Object.fromEntries(G.map(g => [g, bonus(g)])), fmt = n => Math.round(n);
   const avg = g => { const l = S.filter(s => s.group === g); return (l.length ? l.reduce((a, s) => a + total(s), 0) / l.length : 0) + B[g].all; }, pts = s => total(s) + B[s.group].all;
   const tab = (heads, rows) => h("table", {}, h("tr", {}, heads.map(t => h("th", {}, t))), rows.map(r => h("tr", {}, r.map((c, i) => h("td", {}, i ? c : h("b", {}, c))))));
   return h("div", { className: "card" }, h("h2", {}, "Leaderboard"), h("h3", {}, "Groups"), tab(["Group", "Solved", "Points per player"], [...G].sort((a, c) => avg(c) - avg(a)).map(g => [C.names[g], count(g) + " of 4", fmt(avg(g))])),
@@ -310,7 +312,7 @@ function hostPage() {
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
   return [h("h1", {}, "IT'S MY BIRTHDAY!"), hostBoard(), h("div", { className: "card" }, h("h2", {}, "Who's coming"), h("p", {}, `${n("yes")} yes, ${n("no")} no, ${P.length - n("yes") - n("no")} no answer yet.`),
     ...Object.keys(C.names).flatMap(g => { const last = PIDS.filter(p => solved(g, p)).map(p => solved(g, p).at).sort().pop();
-      return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, P.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (S.scores[p[0]]?.at ? "Playing" : "Not opened yet")))))]; }),
+      return [h("h3", {}, `${C.names[g]}: ${count(g)} of 4 solved${last ? ", last one " + ago(last) : ""}`), h("table", {}, P.filter(p => p[2] === g).map(p => h("tr", {}, h("td", {}, p[1]), h("td", {}, { yes: "✓ Coming", no: "Can't make it" }[ans(p[0])] || (played(S.scores[p[0]]) ? "Playing" : "Not opened yet")))))]; }),
     h("p", { style: "margin-top:16px" }, grp("final").solved ? `${first(grp("final").solved.by)} opened the Final Lock.` : "The Final Lock is still closed."))];
 }
 function drawHub() {
@@ -350,7 +352,7 @@ function login() {
   }
   function go(id) { me = id; save("me", me); score({ at: Date.now() }); drawHub(); openRules(); }
   function sure(id) {
-      card.replaceChildren(face(id, "big") || "", h("h2", {}, `Are you really ${person(id)[1]}?`), store.state.scores[id]?.at ? h("p", { className: "note" }, `${first(id)} has already started playing. Carry on if that was you on another phone.`) : "",
+      card.replaceChildren(face(id, "big") || "", h("h2", {}, `Are you really ${person(id)[1]}?`), played(store.state.scores[id]) ? h("p", { className: "note" }, `${first(id)} has already started playing. Carry on if that was you on another phone.`) : "",
         h("div", { className: "row" }, h("button", { className: "btn sun", onclick: () => go(id) }, "Yes, that's me"), h("button", { className: "btn ghost", onclick: drawHub }, "No, go back")));
   }
   return card;
@@ -384,5 +386,6 @@ function changed() {
 hub.append(h("h1", {}, "IT'S MY BIRTHDAY!"), h("p", { className: "foot" }, "Lighting the candles..."));
 await connect(CFG, ROOM, DEV && new URLSearchParams(location.search).has("solo"));
 if (HOST || (me && !person(me))) me = null;
+if (me && store.online && !my().at) score({ at: Date.now() });   // the first visit was offline, so the start was never saved
 store.onchange = changed; hub.replaceChildren(); changed(); drawHub();
 if (DEV) document.body.append(h("div", { className: "dev" }, h("button", { onclick: () => { me = null; save("me", null); if (open) back(); else drawHub(); } }, "Switch player"), h("button", { onclick: async e => { if (e.target.dataset.sure) { await store.reset(); Object.keys(localStorage).filter(k => k.startsWith("b29-test-")).forEach(k => localStorage.removeItem(k)); location.reload(); } else { e.target.dataset.sure = 1; e.target.textContent = "Sure? Tap again"; } } }, "Reset test room")));
